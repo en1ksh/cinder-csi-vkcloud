@@ -25,5 +25,6 @@ jobs:
           for f in charts/cinder-csi-vkcloud/ci/*.yaml examples/*.yaml; do
             echo "== $f"
             helm template test charts/cinder-csi-vkcloud -n cinder-csi -f "$f" \
-              --api-versions snapshot.storage.k8s.io/v1/VolumeSnapshotClass > /dev/null
+              --api-versions snapshot.storage.k8s.io/v1/VolumeSnapshotClass \
+              --api-versions monitoring.coreos.com/v1/PrometheusRule > /dev/null
           done
