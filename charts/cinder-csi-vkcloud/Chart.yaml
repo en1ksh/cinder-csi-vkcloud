@@ -2,7 +2,7 @@ apiVersion: v2
 name: cinder-csi-vkcloud
 description: OpenStack Cinder CSI driver preconfigured for self-managed Kubernetes on VK Cloud IaaS. Community chart, not affiliated with VK.
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: v1.35.0
 kubeVersion: ">=1.30.0-0"
 keywords:

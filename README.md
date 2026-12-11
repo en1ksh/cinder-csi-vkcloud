@@ -23,12 +23,12 @@ The driver itself is unchanged. The chart wraps the upstream `openstack-cinder-c
 
 ```bash
 helm install cinder-csi oci://ghcr.io/en1ksh/charts/cinder-csi-vkcloud \
-  --version 0.1.0 \
+  --version 0.2.0 \
   --namespace cinder-csi --create-namespace \
   -f my-values.yaml
 ```
 
-Argo CD: `repoURL: ghcr.io/en1ksh/charts`, `chart: cinder-csi-vkcloud`, `targetRevision: 0.1.0`.
+Argo CD: `repoURL: ghcr.io/en1ksh/charts`, `chart: cinder-csi-vkcloud`, `targetRevision: 0.2.0`.
 
 Minimal `my-values.yaml` (see [examples/](examples/)):
 
@@ -74,6 +74,10 @@ kubectl get nodes -L topology.cinder.csi.openstack.org/zone
 | `volumeSnapshotClass.enabled` | `true` | Rendered only if the `snapshot.storage.k8s.io/v1` API exists. |
 | `volumeSnapshotClass.forceCreate` | `false` | Needed to snapshot attached volumes, see limitations. |
 | `extraObjects` | `[]` | Extra manifests, rendered with `tpl`. |
+| `prometheusRule.enabled` | `false` | Basic alerts as a `PrometheusRule` (rendered only if the `monitoring.coreos.com/v1` API exists). |
+| `prometheusRule.severity` | `warning` | Severity label of all alerts. |
+| `prometheusRule.pvcPendingFor` | `30m` | How long a PVC of this chart's StorageClasses may stay `Pending`. |
+| `prometheusRule.labels`, `prometheusRule.extraRules` | | Labels for rule selection, additional rules. |
 | `snapshot-controller.enabled` | `false` | Install snapshot-controller and CRDs ([piraeus chart](https://github.com/piraeusdatastore/helm-charts)). |
 | `openstack-cinder-csi.*` | | Passed to the [upstream chart](https://github.com/kubernetes/cloud-provider-openstack/tree/master/charts/cinder-csi-plugin). `secret.name` and `secret.filename` define the Secret this chart renders. |
 
@@ -91,7 +95,7 @@ Availability zones differ between regions (e.g. MS1, GZ1, ME1, PA2 in Moscow, KT
 
 ## Compatibility
 
-Tested with the upstream chart openstack-cinder-csi 2.35.0 (driver v1.35.0) and the same values this chart sets; chart 0.1.0 renders identical driver workloads. Kubernetes 1.35, VK Cloud region **KZ**, service user with `mcs_admin_vm_junior`:
+Tested with the upstream chart openstack-cinder-csi 2.35.0 (driver v1.35.0) and the same values this chart sets; chart 0.2.0 renders identical driver workloads. Kubernetes 1.35, VK Cloud region **KZ**, service user with `mcs_admin_vm_junior`:
 
 | Feature | Result |
 |---|---|
@@ -125,6 +129,17 @@ Never set the taint while the VM may still be running: the volume could end up a
 **Credentials in the node plugin.** The upstream chart mounts the same Secret into the controller and the node plugin, so every node holds the service user password. The node service only needs `[BlockStorage]` and `[Metadata]`; splitting the Secret is a possible future improvement.
 
 **Secret backend on Cinder.** If the store that holds the credentials (e.g. Vault) itself runs on Cinder volumes, keep `creationPolicy: Orphan` and a copy of `cloud.conf` outside the cluster, otherwise a cold start is a chicken-and-egg problem.
+
+## Monitoring
+
+`prometheusRule.enabled: true` adds alerts based on kubelet metrics and kube-state-metrics:
+
+| Alert | Fires when |
+|---|---|
+| `CinderCSIControllerDown` | The controller Deployment has no available replicas for 5 min. |
+| `CinderCSINodePluginUnavailable` | The node plugin DaemonSet is unavailable on some node for 15 min. |
+| `CinderCSIVolumeOperationsFailing` | kubelet reports failed attach, mount, unmount or resize of Cinder volumes. |
+| `CinderCSIPVCPending` | A PVC of this chart's StorageClasses stays `Pending` longer than `pvcPendingFor`. With `WaitForFirstConsumer` an unused PVC is also `Pending`, so tune or drop it via `extraRules` if you pre-create PVCs. |
 
 ## Migrating from the upstream chart
 

@@ -80,6 +80,16 @@ volumeSnapshotClass:
   # force-create gives a crash-consistent snapshot of a mounted volume.
   forceCreate: false
 
+# PrometheusRule with basic alerts (controller down, node plugin unavailable, failing volume operations,
+# PVCs of this chart's StorageClasses stuck in Pending). Needs kubelet metrics and kube-state-metrics.
+# Rendered only when the monitoring.coreos.com/v1 API is available in the cluster.
+prometheusRule:
+  enabled: false
+  labels: {}
+  severity: warning
+  pvcPendingFor: 30m
+  extraRules: []
+
 # Arbitrary manifests rendered with tpl, e.g. SecretStore, ServiceAccount, RBAC for the secret backend.
 extraObjects: []
 

@@ -1,0 +1,62 @@
+{{- $p := .Values.prometheusRule }}
+{{- if and $p.enabled (.Capabilities.APIVersions.Has "monitoring.coreos.com/v1/PrometheusRule") }}
+{{- $up := index .Values "openstack-cinder-csi" }}
+{{- $name := default "openstack-cinder-csi" $up.nameOverride | trunc 63 | trimSuffix "-" }}
+{{- $ns := .Release.Namespace }}
+{{- $classes := list }}
+{{- range .Values.storageClasses }}{{ $classes = append $classes .name }}{{ end }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-cinder-csi-vkcloud
+  namespace: {{ $ns }}
+  labels:
+    {{- include "cinder-csi-vkcloud.labels" . | nindent 4 }}
+    {{- with $p.labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  groups:
+    - name: cinder-csi-vkcloud
+      rules:
+        - alert: CinderCSIControllerDown
+          expr: kube_deployment_status_replicas_available{namespace="{{ $ns }}", deployment="{{ $name }}-controllerplugin"} < 1
+          for: 5m
+          labels:
+            severity: {{ $p.severity }}
+          annotations:
+            summary: Cinder CSI controller has no available replicas
+            description: No volumes can be created, attached, detached, expanded or snapshotted.
+        - alert: CinderCSINodePluginUnavailable
+          expr: kube_daemonset_status_number_unavailable{namespace="{{ $ns }}", daemonset="{{ $name }}-nodeplugin"} > 0
+          for: 15m
+          labels:
+            severity: {{ $p.severity }}
+          annotations:
+            summary: Cinder CSI node plugin is unavailable on {{ "{{ $value }}" }} node(s)
+            description: Pods using Cinder volumes cannot start on these nodes.
+        - alert: CinderCSIVolumeOperationsFailing
+          expr: sum by (instance, operation_name, status) (increase(storage_operation_duration_seconds_count{volume_plugin="kubernetes.io/csi:cinder.csi.openstack.org", status!="success"}[15m])) > 0
+          for: 5m
+          labels:
+            severity: {{ $p.severity }}
+          annotations:
+            summary: Cinder volume operation {{ "{{ $labels.operation_name }}" }} fails on {{ "{{ $labels.instance }}" }}
+            description: Check the controller and node plugin logs for OpenStack API errors (401/403/406/409).
+        {{- if $classes }}
+        - alert: CinderCSIPVCPending
+          expr: |
+            kube_persistentvolumeclaim_status_phase{phase="Pending"} == 1
+            and on (namespace, persistentvolumeclaim)
+            kube_persistentvolumeclaim_info{storageclass=~"{{ join "|" $classes }}"}
+          for: {{ $p.pvcPendingFor }}
+          labels:
+            severity: {{ $p.severity }}
+          annotations:
+            summary: PVC {{ "{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}" }} is Pending
+            description: With WaitForFirstConsumer a PVC stays Pending until a pod uses it. If a pod is waiting, check provisioner logs, quotas and the availability zone of the volume type.
+        {{- end }}
+        {{- with $p.extraRules }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+{{- end }}
