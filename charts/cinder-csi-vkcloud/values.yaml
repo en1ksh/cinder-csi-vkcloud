@@ -1,0 +1,152 @@
+# Connection to VK Cloud OpenStack API.
+# Take the values from the openrc.sh of the service user (Project settings -> API access in the VK Cloud console).
+openstack:
+  # OS_AUTH_URL from openrc.sh, e.g. https://kz.infra.mail.ru:35357/v3/ for the KZ region.
+  authURL: ""
+  # OS_REGION_NAME from openrc.sh.
+  region: ""
+  # OS_PROJECT_ID from openrc.sh.
+  projectID: ""
+  # OS_USER_DOMAIN_NAME. Service users created in the console live in "service-users",
+  # personal accounts in "users".
+  userDomainName: service-users
+  # Path to a CA bundle inside the plugin containers. VK Cloud endpoints use public certificates,
+  # so this is normally empty.
+  caFile: ""
+  # The node plugin reads instance ID and availability zone from here.
+  metadataSearchOrder: metadataService
+  # Extra lines appended to the [BlockStorage] section of cloud.conf.
+  blockStorageExtra: []
+
+# Where cloud.conf comes from. The secret name is openstack-cinder-csi.secret.name.
+#   create          - render the Secret from cloudConfig.credentials (simplest, password ends up in values)
+#   existingSecret  - use a Secret you manage yourself; it must contain the key openstack-cinder-csi.secret.filename
+#   externalSecret  - render an External Secrets Operator ExternalSecret that builds cloud.conf
+cloudConfig:
+  mode: create
+  credentials:
+    username: ""
+    password: ""
+  externalSecret:
+    apiVersion: external-secrets.io/v1
+    refreshInterval: 1h
+    secretStoreRef:
+      kind: SecretStore
+      name: ""
+    username:
+      key: ""
+      property: username
+    password:
+      key: ""
+      property: password
+    # Orphan keeps the generated Secret if the ExternalSecret or the secret backend goes away.
+    # Important if the secret backend itself stores data on Cinder volumes.
+    creationPolicy: Orphan
+    deletionPolicy: Retain
+
+# Volume types available in VK Cloud: ceph-hdd, ceph-ssd, high-iops, high-iops-ha, ef-nvme.
+# high-iops keeps both replicas on one storage server and has no availability guarantee.
+# Not every type exists in every availability zone or region; check your project.
+storageClassDefaults:
+  reclaimPolicy: Delete
+  volumeBindingMode: WaitForFirstConsumer
+  allowVolumeExpansion: true
+  # Pin volumes to one availability zone (e.g. MS1, GZ1, ME1, PA2, KTP). Empty means the zone of the node.
+  availability: ""
+  fsType: ""
+
+storageClasses:
+  - name: ceph-ssd
+    type: ceph-ssd
+    isDefault: false
+  - name: ceph-hdd
+    type: ceph-hdd
+    isDefault: false
+# - name: high-iops-ha
+#   type: high-iops-ha
+#   reclaimPolicy: Retain
+#   availability: MS1
+#   parameters: {}
+#   annotations: {}
+#   labels: {}
+
+# Rendered only when the snapshot.storage.k8s.io/v1 API is available in the cluster.
+volumeSnapshotClass:
+  enabled: true
+  name: cinder-snapclass
+  isDefault: false
+  deletionPolicy: Delete
+  # VK Cloud Cinder rejects snapshots of attached (in-use) volumes unless force is set.
+  # force-create gives a crash-consistent snapshot of a mounted volume.
+  forceCreate: false
+
+# Arbitrary manifests rendered with tpl, e.g. SecretStore, ServiceAccount, RBAC for the secret backend.
+extraObjects: []
+
+# Optional snapshot-controller and VolumeSnapshot CRDs (piraeus chart).
+# Leave disabled if your cluster already runs one.
+snapshot-controller:
+  enabled: false
+  keepCRDs: true
+
+# Values passed to the upstream openstack-cinder-csi chart.
+# https://github.com/kubernetes/cloud-provider-openstack/tree/master/charts/cinder-csi-plugin
+openstack-cinder-csi:
+  clusterID: kubernetes
+  secret:
+    enabled: true
+    create: false
+    hostMount: false
+    name: cinder-csi-cloud-config
+    filename: cloud.conf
+  storageClass:
+    enabled: false
+  csi:
+    attacher:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    provisioner:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    snapshotter:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    resizer:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    livenessprobe:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    nodeDriverRegistrar:
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+    plugin:
+      volumes: []
+      volumeMounts:
+        - name: cloud-config
+          mountPath: /etc/config
+          readOnly: true
+      resources:
+        requests:
+          cpu: 10m
+          memory: 32Mi
+      nodePlugin:
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: node-role.kubernetes.io/control-plane
+                      operator: DoesNotExist

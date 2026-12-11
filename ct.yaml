@@ -1,0 +1,8 @@
+chart-dirs:
+  - charts
+chart-repos:
+  - cloud-provider-openstack=https://kubernetes.github.io/cloud-provider-openstack
+  - piraeus=https://piraeus.io/helm-charts/
+validate-maintainers: false
+target-branch: main
+check-version-increment: false

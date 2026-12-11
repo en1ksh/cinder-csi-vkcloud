@@ -1,0 +1,38 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - name: Check tag matches chart version
+        run: |
+          chart=$(grep '^version:' charts/cinder-csi-vkcloud/Chart.yaml | awk '{print $2}')
+          if [ "v$chart" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match chart version $chart"
+            exit 1
+          fi
+      - name: Package
+        run: |
+          helm repo add cloud-provider-openstack https://kubernetes.github.io/cloud-provider-openstack
+          helm repo add piraeus https://piraeus.io/helm-charts/
+          helm dependency build charts/cinder-csi-vkcloud
+          helm package charts/cinder-csi-vkcloud -d dist
+      - name: Push to ghcr.io
+        run: |
+          owner=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          helm push dist/*.tgz "oci://ghcr.io/$owner/charts"
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.tgz --title "$GITHUB_REF_NAME" --generate-notes

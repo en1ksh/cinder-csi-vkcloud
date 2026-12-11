@@ -1,0 +1,54 @@
+{{- include "cinder-csi-vkcloud.validate" . }}
+{{- $name := include "cinder-csi-vkcloud.secretName" . }}
+{{- $file := include "cinder-csi-vkcloud.secretFilename" . }}
+{{- if eq .Values.cloudConfig.mode "create" }}
+{{- $c := .Values.cloudConfig.credentials }}
+{{- if or (not $c.username) (not $c.password) }}
+{{- fail "cloudConfig.credentials.username and password are required when cloudConfig.mode=create" }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cinder-csi-vkcloud.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  {{ $file }}: |
+    {{- include "cinder-csi-vkcloud.cloudConf" (dict "root" . "username" $c.username "password" (include "cinder-csi-vkcloud.escape" $c.password)) | nindent 4 }}
+{{- else if eq .Values.cloudConfig.mode "externalSecret" }}
+{{- $es := .Values.cloudConfig.externalSecret }}
+{{- if or (not $es.secretStoreRef.name) (not $es.username.key) (not $es.password.key) }}
+{{- fail "cloudConfig.externalSecret.secretStoreRef.name, username.key and password.key are required when cloudConfig.mode=externalSecret" }}
+{{- end }}
+{{- $user := "{{ .username }}" }}
+{{- $pass := printf "{{ .password | replace %q %q | replace %q %q }}" "\\" "\\\\" "\"" "\\\"" }}
+apiVersion: {{ $es.apiVersion }}
+kind: ExternalSecret
+metadata:
+  name: {{ $name }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "cinder-csi-vkcloud.labels" . | nindent 4 }}
+spec:
+  refreshInterval: {{ $es.refreshInterval }}
+  secretStoreRef:
+    {{- toYaml $es.secretStoreRef | nindent 4 }}
+  target:
+    name: {{ $name }}
+    creationPolicy: {{ $es.creationPolicy }}
+    deletionPolicy: {{ $es.deletionPolicy }}
+    template:
+      engineVersion: v2
+      data:
+        {{ $file }}: |
+          {{- include "cinder-csi-vkcloud.cloudConf" (dict "root" . "username" $user "password" $pass) | nindent 10 }}
+  data:
+    - secretKey: username
+      remoteRef:
+        {{- toYaml $es.username | nindent 8 }}
+    - secretKey: password
+      remoteRef:
+        {{- toYaml $es.password | nindent 8 }}
+{{- end }}

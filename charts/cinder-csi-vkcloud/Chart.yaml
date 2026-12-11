@@ -1,0 +1,23 @@
+apiVersion: v2
+name: cinder-csi-vkcloud
+description: OpenStack Cinder CSI driver preconfigured for self-managed Kubernetes on VK Cloud IaaS. Community chart, not affiliated with VK.
+type: application
+version: 0.1.0
+appVersion: v1.35.0
+kubeVersion: ">=1.30.0-0"
+keywords:
+  - csi
+  - cinder
+  - openstack
+  - vk-cloud
+  - storage
+sources:
+  - https://github.com/kubernetes/cloud-provider-openstack
+dependencies:
+  - name: openstack-cinder-csi
+    version: 2.35.0
+    repository: https://kubernetes.github.io/cloud-provider-openstack
+  - name: snapshot-controller
+    version: 5.4.1
+    repository: https://piraeus.io/helm-charts/
+    condition: snapshot-controller.enabled

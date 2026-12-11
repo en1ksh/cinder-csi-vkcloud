@@ -1,0 +1,46 @@
+{{- $d := .Values.storageClassDefaults }}
+{{- range .Values.storageClasses }}
+{{- if not .type }}
+{{- fail (printf "storageClasses[%s].type is required" .name) }}
+{{- end }}
+{{- $availability := ternary .availability $d.availability (hasKey . "availability") }}
+{{- $fsType := ternary .fsType $d.fsType (hasKey . "fsType") }}
+---
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: {{ .name }}
+  labels:
+    {{- include "cinder-csi-vkcloud.labels" $ | nindent 4 }}
+    {{- with .labels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- if or .isDefault .annotations }}
+  annotations:
+    {{- if .isDefault }}
+    storageclass.kubernetes.io/is-default-class: "true"
+    {{- end }}
+    {{- with .annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+  {{- end }}
+provisioner: cinder.csi.openstack.org
+parameters:
+  type: {{ .type | quote }}
+  {{- with $availability }}
+  availability: {{ . | quote }}
+  {{- end }}
+  {{- with $fsType }}
+  csi.storage.k8s.io/fstype: {{ . | quote }}
+  {{- end }}
+  {{- with .parameters }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+reclaimPolicy: {{ .reclaimPolicy | default $d.reclaimPolicy }}
+volumeBindingMode: {{ .volumeBindingMode | default $d.volumeBindingMode }}
+allowVolumeExpansion: {{ ternary .allowVolumeExpansion $d.allowVolumeExpansion (hasKey . "allowVolumeExpansion") }}
+{{- with .mountOptions }}
+mountOptions:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}

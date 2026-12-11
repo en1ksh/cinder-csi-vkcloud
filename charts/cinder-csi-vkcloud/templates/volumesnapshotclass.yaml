@@ -1,0 +1,19 @@
+{{- $v := .Values.volumeSnapshotClass }}
+{{- if and $v.enabled (.Capabilities.APIVersions.Has "snapshot.storage.k8s.io/v1/VolumeSnapshotClass") }}
+apiVersion: snapshot.storage.k8s.io/v1
+kind: VolumeSnapshotClass
+metadata:
+  name: {{ $v.name }}
+  labels:
+    {{- include "cinder-csi-vkcloud.labels" . | nindent 4 }}
+  {{- if $v.isDefault }}
+  annotations:
+    snapshot.storage.kubernetes.io/is-default-class: "true"
+  {{- end }}
+driver: cinder.csi.openstack.org
+deletionPolicy: {{ $v.deletionPolicy }}
+{{- if $v.forceCreate }}
+parameters:
+  force-create: "true"
+{{- end }}
+{{- end }}

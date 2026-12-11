@@ -1,0 +1,29 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: azure/setup-helm@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - uses: helm/chart-testing-action@v2
+      - name: ct lint
+        run: ct lint --config ct.yaml --all
+      - name: helm template
+        run: |
+          helm dependency build charts/cinder-csi-vkcloud
+          for f in charts/cinder-csi-vkcloud/ci/*.yaml examples/*.yaml; do
+            echo "== $f"
+            helm template test charts/cinder-csi-vkcloud -n cinder-csi -f "$f" \
+              --api-versions snapshot.storage.k8s.io/v1/VolumeSnapshotClass > /dev/null
+          done

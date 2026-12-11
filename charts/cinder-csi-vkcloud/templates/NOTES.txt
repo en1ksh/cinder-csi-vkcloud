@@ -1,0 +1,25 @@
+Cinder CSI for VK Cloud is installed in namespace {{ .Release.Namespace }}.
+
+Check that the driver is registered on the nodes:
+  kubectl get csinode -o custom-columns=NODE:.metadata.name,DRIVERS:.spec.drivers[*].name
+  kubectl -n {{ .Release.Namespace }} logs deploy/openstack-cinder-csi-controllerplugin -c cinder-csi-plugin | grep -i -E "error|401|403"
+
+{{- if eq .Values.cloudConfig.mode "externalSecret" }}
+
+cloud.conf is built by External Secrets Operator:
+  kubectl -n {{ .Release.Namespace }} get externalsecret {{ include "cinder-csi-vkcloud.secretName" . }}
+{{- end }}
+
+{{- if and .Values.volumeSnapshotClass.enabled (not (.Capabilities.APIVersions.Has "snapshot.storage.k8s.io/v1/VolumeSnapshotClass")) }}
+
+VolumeSnapshotClass {{ .Values.volumeSnapshotClass.name }} was skipped: the snapshot.storage.k8s.io/v1 API is not available yet.
+{{- if index .Values "snapshot-controller" "enabled" }}
+The CRDs were just installed by this release; run helm upgrade once more to create it.
+{{- else }}
+Install a snapshot-controller with its CRDs or set snapshot-controller.enabled=true.
+{{- end }}
+{{- end }}
+
+Known VK Cloud limitations:
+  - Online volume expansion is not available (Cinder API microversion 3.42 is required). Stop the pod, wait for the resize, start it again.
+  - Snapshots of attached volumes need volumeSnapshotClass.forceCreate=true.

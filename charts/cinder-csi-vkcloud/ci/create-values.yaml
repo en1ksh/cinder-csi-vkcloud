@@ -1,0 +1,9 @@
+openstack:
+  authURL: https://kz.infra.mail.ru:35357/v3/
+  region: kz
+  projectID: 0123456789abcdef0123456789abcdef
+cloudConfig:
+  mode: create
+  credentials:
+    username: ci-user
+    password: 'ci"pass\word'

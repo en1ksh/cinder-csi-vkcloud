@@ -1,0 +1,9 @@
+dependencies:
+- name: openstack-cinder-csi
+  repository: https://kubernetes.github.io/cloud-provider-openstack
+  version: 2.35.0
+- name: snapshot-controller
+  repository: https://piraeus.io/helm-charts/
+  version: 5.4.1
+digest: sha256:5f721e628c7578ac3ed42e760e9fcd445fbb12b843c5e9db6f678d69a2e576ee
+generated: "2026-12-11T17:24:01.633559+05:00"
