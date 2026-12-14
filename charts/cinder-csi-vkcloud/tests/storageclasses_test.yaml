@@ -1,0 +1,96 @@
+suite: storage classes
+templates:
+  - templates/storageclasses.yaml
+tests:
+  - it: renders the default classes
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.name
+          value: ceph-ssd
+        documentIndex: 0
+      - equal:
+          path: parameters
+          value:
+            type: ceph-ssd
+        documentIndex: 0
+      - equal:
+          path: provisioner
+          value: cinder.csi.openstack.org
+      - equal:
+          path: reclaimPolicy
+          value: Delete
+      - equal:
+          path: volumeBindingMode
+          value: WaitForFirstConsumer
+      - equal:
+          path: allowVolumeExpansion
+          value: true
+      - notExists:
+          path: metadata.annotations
+
+  - it: applies defaults and lets a class override them
+    set:
+      storageClassDefaults:
+        availability: KTP
+        fsType: xfs
+        reclaimPolicy: Retain
+        allowVolumeExpansion: true
+      storageClasses:
+        - name: zoned
+          type: ceph-ssd
+        - name: any-zone
+          type: high-iops-ha
+          availability: ""
+          allowVolumeExpansion: false
+          reclaimPolicy: Delete
+          isDefault: true
+          parameters:
+            extra: "1"
+          mountOptions:
+            - noatime
+    asserts:
+      - equal:
+          path: parameters
+          value:
+            type: ceph-ssd
+            availability: KTP
+            csi.storage.k8s.io/fstype: xfs
+        documentIndex: 0
+      - equal:
+          path: reclaimPolicy
+          value: Retain
+        documentIndex: 0
+      - equal:
+          path: parameters
+          value:
+            type: high-iops-ha
+            csi.storage.k8s.io/fstype: xfs
+            extra: "1"
+        documentIndex: 1
+      - equal:
+          path: allowVolumeExpansion
+          value: false
+        documentIndex: 1
+      - equal:
+          path: reclaimPolicy
+          value: Delete
+        documentIndex: 1
+      - equal:
+          path: metadata.annotations
+          value:
+            storageclass.kubernetes.io/is-default-class: "true"
+        documentIndex: 1
+      - equal:
+          path: mountOptions
+          value:
+            - noatime
+        documentIndex: 1
+
+  - it: renders nothing without classes
+    set:
+      storageClasses: []
+    asserts:
+      - hasDocuments:
+          count: 0

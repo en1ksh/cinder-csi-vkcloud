@@ -1,0 +1,278 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reclaimPolicy": {
+      "type": "string",
+      "enum": ["Delete", "Retain"]
+    },
+    "volumeBindingMode": {
+      "type": "string",
+      "enum": ["Immediate", "WaitForFirstConsumer"]
+    },
+    "stringMap": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "remoteRef": {
+      "type": "object",
+      "required": ["key"],
+      "properties": {
+        "key": {
+          "type": "string"
+        },
+        "property": {
+          "type": "string"
+        },
+        "version": {
+          "type": "string"
+        }
+      }
+    }
+  },
+  "properties": {
+    "global": {
+      "type": "object"
+    },
+    "openstack": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "authURL": {
+          "type": "string",
+          "anyOf": [
+            {
+              "maxLength": 0
+            },
+            {
+              "pattern": "^https?://"
+            }
+          ]
+        },
+        "region": {
+          "type": "string"
+        },
+        "projectID": {
+          "type": "string"
+        },
+        "userDomainName": {
+          "type": "string"
+        },
+        "caFile": {
+          "type": "string"
+        },
+        "metadataSearchOrder": {
+          "type": "string",
+          "enum": ["metadataService", "configDrive", "metadataService,configDrive", "configDrive,metadataService"]
+        },
+        "blockStorageExtra": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z0-9-]+\\s*=.*$"
+          }
+        }
+      }
+    },
+    "cloudConfig": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["create", "existingSecret", "externalSecret"]
+        },
+        "credentials": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "username": {
+              "type": "string"
+            },
+            "password": {
+              "type": "string"
+            }
+          }
+        },
+        "externalSecret": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "apiVersion": {
+              "type": "string",
+              "enum": ["external-secrets.io/v1", "external-secrets.io/v1beta1"]
+            },
+            "refreshInterval": {
+              "type": "string"
+            },
+            "secretStoreRef": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": ["SecretStore", "ClusterSecretStore"]
+                },
+                "name": {
+                  "type": "string"
+                }
+              }
+            },
+            "username": {
+              "$ref": "#/definitions/remoteRef"
+            },
+            "password": {
+              "$ref": "#/definitions/remoteRef"
+            },
+            "creationPolicy": {
+              "type": "string",
+              "enum": ["Owner", "Orphan", "Merge", "None"]
+            },
+            "deletionPolicy": {
+              "type": "string",
+              "enum": ["Retain", "Delete", "Merge"]
+            }
+          }
+        }
+      }
+    },
+    "storageClassDefaults": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "reclaimPolicy": {
+          "$ref": "#/definitions/reclaimPolicy"
+        },
+        "volumeBindingMode": {
+          "$ref": "#/definitions/volumeBindingMode"
+        },
+        "allowVolumeExpansion": {
+          "type": "boolean"
+        },
+        "availability": {
+          "type": "string"
+        },
+        "fsType": {
+          "type": "string"
+        }
+      }
+    },
+    "storageClasses": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "type"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+            "maxLength": 253
+          },
+          "type": {
+            "$ref": "#/definitions/nonEmptyString"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "reclaimPolicy": {
+            "$ref": "#/definitions/reclaimPolicy"
+          },
+          "volumeBindingMode": {
+            "$ref": "#/definitions/volumeBindingMode"
+          },
+          "allowVolumeExpansion": {
+            "type": "boolean"
+          },
+          "availability": {
+            "type": "string"
+          },
+          "fsType": {
+            "type": "string"
+          },
+          "mountOptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "parameters": {
+            "$ref": "#/definitions/stringMap"
+          },
+          "annotations": {
+            "$ref": "#/definitions/stringMap"
+          },
+          "labels": {
+            "$ref": "#/definitions/stringMap"
+          }
+        }
+      }
+    },
+    "volumeSnapshotClass": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "name": {
+          "$ref": "#/definitions/nonEmptyString"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "deletionPolicy": {
+          "$ref": "#/definitions/reclaimPolicy"
+        },
+        "forceCreate": {
+          "type": "boolean"
+        }
+      }
+    },
+    "prometheusRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "labels": {
+          "$ref": "#/definitions/stringMap"
+        },
+        "severity": {
+          "$ref": "#/definitions/nonEmptyString"
+        },
+        "pvcPendingFor": {
+          "type": "string",
+          "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"
+        },
+        "extraRules": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "extraObjects": {
+      "type": "array",
+      "items": {
+        "type": ["object", "string"]
+      }
+    },
+    "snapshot-controller": {
+      "type": "object"
+    },
+    "openstack-cinder-csi": {
+      "type": "object"
+    }
+  }
+}

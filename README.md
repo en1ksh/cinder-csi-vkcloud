@@ -81,6 +81,8 @@ kubectl get nodes -L topology.cinder.csi.openstack.org/zone
 | `snapshot-controller.enabled` | `false` | Install snapshot-controller and CRDs ([piraeus chart](https://github.com/piraeusdatastore/helm-charts)). |
 | `openstack-cinder-csi.*` | | Passed to the [upstream chart](https://github.com/kubernetes/cloud-provider-openstack/tree/master/charts/cinder-csi-plugin). `secret.name` and `secret.filename` define the Secret this chart renders. |
 
+Values are checked against `values.schema.json`: unknown keys and typos in this chart's own sections fail the install. The `openstack-cinder-csi` and `snapshot-controller` sections are passed through unchecked.
+
 ### VK Cloud volume types
 
 | Type | Notes |
@@ -148,6 +150,15 @@ The workloads this chart renders are identical to `openstack-cinder-csi` with th
 ## License
 
 Apache License 2.0. The upstream charts are Apache 2.0 as well.
+
+## Development
+
+```bash
+helm dependency build charts/cinder-csi-vkcloud
+helm unittest --with-subchart=false charts/cinder-csi-vkcloud
+```
+
+Tests live in `charts/cinder-csi-vkcloud/tests` ([helm-unittest](https://github.com/helm-unittest/helm-unittest)). CI also runs `ct lint` and validates the rendered manifests of every file in `ci/` and `examples/` with [kubeconform](https://github.com/yannh/kubeconform), with Helm 3 and Helm 4.
 
 ## Releasing
 

@@ -1,0 +1,170 @@
+suite: cloud.conf secret
+templates:
+  - templates/cloud-config.yaml
+release:
+  name: t
+  namespace: cinder-csi
+set:
+  openstack.authURL: https://kz.infra.mail.ru:35357/v3/
+  openstack.region: kz
+  openstack.projectID: 0123456789abcdef0123456789abcdef
+tests:
+  - it: renders a Secret with cloud.conf in create mode
+    set:
+      cloudConfig.credentials.username: user
+      cloudConfig.credentials.password: plain
+    asserts:
+      - hasDocuments:
+          count: 1
+      - isKind:
+          of: Secret
+      - equal:
+          path: metadata.name
+          value: cinder-csi-cloud-config
+      - equal:
+          path: metadata.namespace
+          value: cinder-csi
+      - equal:
+          path: stringData["cloud.conf"]
+          value: |
+            [Global]
+            auth-url=https://kz.infra.mail.ru:35357/v3/
+            username=user
+            password="plain"
+            user-domain-name=service-users
+            tenant-id=0123456789abcdef0123456789abcdef
+            region=kz
+
+            [BlockStorage]
+            rescan-on-resize=true
+
+            [Metadata]
+            search-order=metadataService
+
+  - it: escapes quotes and backslashes in the password
+    set:
+      cloudConfig.credentials.username: user
+      cloudConfig.credentials.password: 'a"b\c'
+    asserts:
+      - matchRegex:
+          path: stringData["cloud.conf"]
+          pattern: '(?m)^password="a\\"b\\\\c"$'
+
+  - it: adds ca-file and extra BlockStorage lines
+    set:
+      cloudConfig.credentials.username: user
+      cloudConfig.credentials.password: p
+      openstack.caFile: /etc/ssl/ca.pem
+      openstack.blockStorageExtra:
+        - ignore-volume-az=true
+    asserts:
+      - matchRegex:
+          path: stringData["cloud.conf"]
+          pattern: '(?m)^ca-file=/etc/ssl/ca.pem$'
+      - matchRegex:
+          path: stringData["cloud.conf"]
+          pattern: '(?m)^rescan-on-resize=true\nignore-volume-az=true$'
+
+  - it: uses the upstream secret name and filename
+    set:
+      cloudConfig.credentials.username: user
+      cloudConfig.credentials.password: p
+      openstack-cinder-csi.secret.name: my-conf
+      openstack-cinder-csi.secret.filename: openstack.conf
+    asserts:
+      - equal:
+          path: metadata.name
+          value: my-conf
+      - exists:
+          path: stringData["openstack.conf"]
+
+  - it: fails in create mode without credentials
+    asserts:
+      - failedTemplate:
+          errorMessage: cloudConfig.credentials.username and password are required when cloudConfig.mode=create
+
+  - it: renders nothing in existingSecret mode and needs no openstack settings
+    set:
+      cloudConfig.mode: existingSecret
+      openstack.authURL: ""
+      openstack.region: ""
+      openstack.projectID: ""
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders an ExternalSecret that templates cloud.conf
+    set:
+      cloudConfig.mode: externalSecret
+      cloudConfig.externalSecret.secretStoreRef.name: vault
+      cloudConfig.externalSecret.username.key: k8s/cinder-csi
+      cloudConfig.externalSecret.password.key: k8s/cinder-csi
+    asserts:
+      - isKind:
+          of: ExternalSecret
+      - isAPIVersion:
+          of: external-secrets.io/v1
+      - equal:
+          path: spec.target
+          value:
+            name: cinder-csi-cloud-config
+            creationPolicy: Orphan
+            deletionPolicy: Retain
+            template:
+              engineVersion: v2
+              data:
+                cloud.conf: |
+                  [Global]
+                  auth-url=https://kz.infra.mail.ru:35357/v3/
+                  username={{ .username }}
+                  password="{{ .password | replace "\\" "\\\\" | replace "\"" "\\\"" }}"
+                  user-domain-name=service-users
+                  tenant-id=0123456789abcdef0123456789abcdef
+                  region=kz
+
+                  [BlockStorage]
+                  rescan-on-resize=true
+
+                  [Metadata]
+                  search-order=metadataService
+      - equal:
+          path: spec.data
+          value:
+            - secretKey: username
+              remoteRef:
+                key: k8s/cinder-csi
+                property: username
+            - secretKey: password
+              remoteRef:
+                key: k8s/cinder-csi
+                property: password
+
+  - it: fails in externalSecret mode without a store
+    set:
+      cloudConfig.mode: externalSecret
+    asserts:
+      - failedTemplate:
+          errorMessage: cloudConfig.externalSecret.secretStoreRef.name, username.key and password.key are required when cloudConfig.mode=externalSecret
+
+  - it: fails without authURL outside existingSecret mode
+    set:
+      openstack.authURL: ""
+      cloudConfig.credentials.username: user
+      cloudConfig.credentials.password: p
+    asserts:
+      - failedTemplate:
+          errorMessage: openstack.authURL is required
+
+  - it: refuses the upstream chart creating its own secret
+    set:
+      openstack-cinder-csi.secret.create: true
+    asserts:
+      - failedTemplate:
+          errorMessage: "openstack-cinder-csi.secret.create must be false: use cloudConfig.mode instead"
+
+  - it: refuses a disabled upstream secret
+    set:
+      openstack-cinder-csi.secret.enabled: false
+    asserts:
+      - failedTemplate:
+          errorMessage: "openstack-cinder-csi.secret.enabled must be true: cloud.conf is mounted from a Secret"

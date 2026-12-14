@@ -1,0 +1,87 @@
+suite: prometheus rule
+templates:
+  - templates/prometheusrule.yaml
+release:
+  name: t
+  namespace: cinder-csi
+tests:
+  - it: is disabled by default
+    capabilities:
+      apiVersions:
+        - monitoring.coreos.com/v1/PrometheusRule
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: is skipped without the Prometheus Operator API
+    set:
+      prometheusRule.enabled: true
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: renders four alerts for the release namespace
+    capabilities:
+      apiVersions:
+        - monitoring.coreos.com/v1/PrometheusRule
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.labels.release: kube-prometheus-stack
+    asserts:
+      - isKind:
+          of: PrometheusRule
+      - equal:
+          path: metadata.labels.release
+          value: kube-prometheus-stack
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 4
+      - equal:
+          path: spec.groups[0].rules[0].expr
+          value: kube_deployment_status_replicas_available{namespace="cinder-csi", deployment="openstack-cinder-csi-controllerplugin"} < 1
+      - equal:
+          path: spec.groups[0].rules[1].expr
+          value: kube_daemonset_status_number_unavailable{namespace="cinder-csi", daemonset="openstack-cinder-csi-nodeplugin"} > 0
+      - matchRegex:
+          path: spec.groups[0].rules[3].expr
+          pattern: 'storageclass=~"ceph-ssd\|ceph-hdd"'
+      - equal:
+          path: spec.groups[0].rules[3].for
+          value: 30m
+      - equal:
+          path: spec.groups[0].rules[1].annotations.summary
+          value: Cinder CSI node plugin is unavailable on {{ $value }} node(s)
+
+  - it: follows nameOverride of the upstream chart
+    capabilities:
+      apiVersions:
+        - monitoring.coreos.com/v1/PrometheusRule
+    set:
+      prometheusRule.enabled: true
+      openstack-cinder-csi.nameOverride: cinder
+    asserts:
+      - matchRegex:
+          path: spec.groups[0].rules[0].expr
+          pattern: deployment="cinder-controllerplugin"
+
+  - it: drops the PVC alert without classes and appends extra rules
+    capabilities:
+      apiVersions:
+        - monitoring.coreos.com/v1/PrometheusRule
+    set:
+      prometheusRule.enabled: true
+      prometheusRule.severity: critical
+      storageClasses: []
+      prometheusRule.extraRules:
+        - alert: Extra
+          expr: vector(1)
+    asserts:
+      - lengthEqual:
+          path: spec.groups[0].rules
+          count: 4
+      - equal:
+          path: spec.groups[0].rules[3].alert
+          value: Extra
+      - equal:
+          path: spec.groups[0].rules[0].labels.severity
+          value: critical

@@ -1,0 +1,34 @@
+suite: extra objects
+templates:
+  - templates/extra-objects.yaml
+release:
+  namespace: cinder-csi
+tests:
+  - it: renders maps and strings through tpl
+    set:
+      extraObjects:
+        - apiVersion: v1
+          kind: ServiceAccount
+          metadata:
+            name: eso
+            namespace: "{{ .Release.Namespace }}"
+        - |
+          apiVersion: v1
+          kind: ConfigMap
+          metadata:
+            name: cm
+            namespace: {{ .Release.Namespace }}
+    asserts:
+      - hasDocuments:
+          count: 2
+      - equal:
+          path: metadata.namespace
+          value: cinder-csi
+        documentIndex: 0
+      - isKind:
+          of: ConfigMap
+        documentIndex: 1
+      - equal:
+          path: metadata.namespace
+          value: cinder-csi
+        documentIndex: 1
