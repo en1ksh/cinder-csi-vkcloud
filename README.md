@@ -97,7 +97,7 @@ Availability zones differ between regions (e.g. MS1, GZ1, ME1, PA2 in Moscow, KT
 
 ## Compatibility
 
-Tested with the upstream chart openstack-cinder-csi 2.35.0 (driver v1.35.0) and the same values this chart sets; chart 0.2.0 renders identical driver workloads. Kubernetes 1.35, VK Cloud region **KZ**, service user with `mcs_admin_vm_junior`:
+Tested with this chart (0.3.0, driver v1.35.0) on Kubernetes 1.35, VK Cloud region **KZ**, service user with `mcs_admin_vm_junior`:
 
 | Feature | Result |
 |---|---|
@@ -107,7 +107,7 @@ Tested with the upstream chart openstack-cinder-csi 2.35.0 (driver v1.35.0) and 
 | Offline expansion | ✅ |
 | **Online expansion** | ❌ VK Cloud Cinder exposes API microversion up to 3.37, the driver needs 3.42 for in-use volumes (HTTP 406). |
 | Snapshot of a detached volume | ✅ ReadyToUse in ~30 s |
-| **Snapshot of an attached volume** | ❌ by default: Cinder returns 400 "status must be available". Use `volumeSnapshotClass.forceCreate: true` (crash-consistent, not verified yet). |
+| Snapshot of an attached volume | ✅ with `volumeSnapshotClass.forceCreate: true`, restore verified. Without it Cinder returns 400 "status must be available". The snapshot is crash-consistent, see below. |
 | Delete volume / snapshot | ✅ |
 | Topology | ✅ `topology.cinder.csi.openstack.org/zone` set from the metadata service |
 | Moscow region | ⚠️ not tested |
@@ -115,6 +115,8 @@ Tested with the upstream chart openstack-cinder-csi 2.35.0 (driver v1.35.0) and 
 Reports from other regions and setups are welcome via issues.
 
 ## Limitations and operations
+
+**Snapshots of attached volumes.** With `forceCreate` Cinder snapshots the volume while it is in use, without freezing the filesystem. Only data the application has already flushed to disk (fsync) is in the snapshot, the same as after a power loss. For databases prefer their own backup tools, or stop writes before taking the snapshot.
 
 **Expanding a volume.** Online expansion does not work. Edit the PVC size, delete the pod (or scale the workload to zero), wait for the PVC condition `FileSystemResizePending`, start the pod again; the filesystem is grown on mount.
 
