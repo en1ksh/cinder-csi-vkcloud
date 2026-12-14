@@ -5,6 +5,12 @@ on:
   push:
     branches: [main]
 
+env:
+  CHART: charts/cinder-csi-vkcloud
+  HELM_UNITTEST_VERSION: v1.3.0
+  KUBECONFORM_VERSION: v0.8.0
+  KUBERNETES_VERSION: 1.35.0
+
 jobs:
   lint:
     runs-on: ubuntu-latest
@@ -19,12 +25,54 @@ jobs:
       - uses: helm/chart-testing-action@v2
       - name: ct lint
         run: ct lint --config ct.yaml --all
-      - name: helm template
+      - name: helm unittest
         run: |
-          helm dependency build charts/cinder-csi-vkcloud
-          for f in charts/cinder-csi-vkcloud/ci/*.yaml examples/*.yaml; do
+          helm plugin install https://github.com/helm-unittest/helm-unittest --version "$HELM_UNITTEST_VERSION" --verify=false
+          helm dependency build "$CHART"
+          helm unittest --with-subchart=false "$CHART"
+
+  template:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        helm: [v3.22.2, latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+        with:
+          version: ${{ matrix.helm }}
+      - name: Install kubeconform
+        run: |
+          curl -sSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | tar -xz -C /usr/local/bin kubeconform
+      - name: helm template | kubeconform
+        run: |
+          helm repo add cloud-provider-openstack https://kubernetes.github.io/cloud-provider-openstack
+          helm repo add piraeus https://piraeus.io/helm-charts/
+          helm dependency build "$CHART"
+          for f in "$CHART"/ci/*.yaml examples/*.yaml; do
             echo "== $f"
-            helm template test charts/cinder-csi-vkcloud -n cinder-csi -f "$f" \
+            helm template test "$CHART" -n cinder-csi -f "$f" \
               --api-versions snapshot.storage.k8s.io/v1/VolumeSnapshotClass \
-              --api-versions monitoring.coreos.com/v1/PrometheusRule > /dev/null
+              --api-versions monitoring.coreos.com/v1/PrometheusRule \
+              | kubeconform -strict -summary \
+                  -kubernetes-version "$KUBERNETES_VERSION" \
+                  -skip CustomResourceDefinition \
+                  -schema-location default \
+                  -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json'
           done
+      - name: values.schema.json rejects bad values
+        run: |
+          expect_fail() {
+            if helm template test "$CHART" -f "$CHART/ci/create-values.yaml" "$@" > /dev/null 2>&1; then
+              echo "expected failure: $*"
+              exit 1
+            fi
+          }
+          expect_fail --set cloudConfig.mode=vault
+          expect_fail --set storageClassDefaults.reclaimPolicy=delete
+          expect_fail --set-json 'storageClasses=[{"name":"x"}]'
+          expect_fail --set-json 'storageClasses=[{"name":"x","type":"ceph-ssd","typo":true}]'
+          expect_fail --set openstack.authURL=kz.infra.mail.ru
+          expect_fail --set unknownKey=1
